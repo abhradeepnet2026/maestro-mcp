@@ -14,7 +14,7 @@ fn scheme_of(url: &str) -> Option<String> {
 }
 
 fn host_of(url: &str) -> Option<String> {
-    let rest = url.split_once("://")? .1;
+    let rest = url.split_once("://")?.1;
     Some(rest.split('/').next()?.to_string())
 }
 
