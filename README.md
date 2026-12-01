@@ -1,182 +1,104 @@
 # Maestro MCP
 
-**The Master Software Development Instructions, executable.**
+**The Master Software Development Instructions, executable — now one unified Rust MCP server.**
 
-Maestro is a [Model Context Protocol](https://modelcontextprotocol.io) server that acts as a **development methodology and orchestration layer** — inspired by [obra/superpowers](https://github.com/obra/superpowers), but designed around a complete master instruction set covering research, understanding, design, implementation, security, review and verification.
-
-It does **not** replace your tools. It decides *what should happen next, which capability should be used, why, and how findings influence the next step* — and it never hard-codes a rigid pipeline.
+Maestro began as an orchestration layer that *described and recommended* 16 upstream capability projects. It is now a **single MCP server** — `maestro-rs` (Rust, `serde`/`serde_json` only, ≈1.6 MB static binary) — that **executes** the useful functionality of those projects internally. One product, one MCP server: nothing else to install, register or connect.
 
 ```
 Research ↔ Understand ↔ Clarify ↔ Plan ↔ Design ↔ Build ↔ Test ↔ Audit ↔ Review ↔ Refine
                 ↳ continuous loop:  Study → Build → Check → Refine  ↲
 ```
 
-## What it does
+The TypeScript orchestration server that preceded this rewrite is preserved in git history; the verified story of the transformation is in [docs/audit/current-state.md](docs/audit/current-state.md).
 
-- **Understands the task** — classifies intent (bugfix, greenfield feature, refactor, design overhaul, security hardening, migration, …) with confidence and runner-ups.
-- **Selects & coordinates capabilities** — scores all 16 capabilities from the Master Instructions (Build Your Own X, Karpathy Skills, REA, Scrapling, Taste, Understand Anything, Graphify, Context7, Ponytail, Superpowers, gstack, Hallmark, Impeccable, Craft Anything, Playwright, Cloudflare Security Audit) against the *current* problem, phase and context. Every score is explainable: signal match, phase fit, intent fit, complementarity, history, novelty.
-- **Applies disciplined workflows** — the 11 Superpowers skills (brainstorming, writing-plans, TDD, systematic-debugging, subagent-driven-development, executing-plans, git worktrees, requesting/receiving code review, verification-before-completion, finishing-a-development-branch) with their iron laws intact.
-- **Maintains shared context** — findings, decisions, questions, blockers and evidence flow between steps; later steps inherit earlier evidence.
-- **Gates completion on evidence** — the Master Quality Gate (9 categories, 23 items) treats «no evidence» as **unknown**, never **pass**, and the evidence report states «not verified» explicitly.
+## What is inside
 
-## Requirements
+Three live subsystems form the brain; 16 upstream capabilities execute behind one registry with truthful status.
 
-- [Bun](https://bun.sh) ≥ 1.1 (zero-build TypeScript runtime), **or** Node.js ≥ 18 with the prebuilt bundle (`dist/index.js`).
+- **The graph brain** (Graphify port) — a persistent knowledge graph (jsonl stores + indexes, restart-safe) that doubles as shared memory and the agent communication bus. Findings, evidence, decisions, agent messages and capability runs are all graph nodes with provenance.
+- **The agent crew** (gstack port) — 9 role templates, spawn/post/inbox/advance with real internal workers (workspace indexer, integrity auditor); briefs are computed from live graph state (the attention mechanism).
+- **The methodology engine** (Craft Anything port + Master Instructions) — intent classification, explainable capability scoring, a 10-intent workflow matrix, the 4-phase craft loop with exit criteria, a 23-item evidence quality gate across 9 categories, and an honest evidence report.
+- **The capability registry** (new) — every one of the 16 upstream projects mapped to a real executor behind task-oriented tools, with `implemented / partially_implemented / unavailable / not_integrated` status, explicit external requirements, and a selfcheck that must pass before any capability may report `implemented`.
 
-## Install
+## Tools (39, one server)
 
-### Claude Code
+- **Methodology & orchestration (12)** — `orchestrate_task`, `get_next_action`, `select_capabilities`, `query_capability`, `apply_superpowers_skill`, `craft_loop`, `record_finding`, `issue_loop`, `run_quality_gate`, `evidence_report`, `get_context`, `suggest_acceptance_criteria`
+- **Graph brain (9)** — `graph_add_node`, `graph_add_edge`, `graph_query`, `graph_neighbors`, `graph_path`, `graph_stats`, `graph_affected`, `graph_index_workspace`, `graph_audit`
+- **Agent crew (6)** — `agent_spawn`, `agent_list`, `agent_post`, `agent_inbox`, `agent_update`, `agent_advance`
+- **Executable capabilities (12)** — `capability_status`, `capability_selfcheck`, `analyze_repository` (REA), `understand_codebase` (Understand Anything), `research_web` (Scrapling mission), `resolve_docs` (Context7), `security_scan` (Cloudflare Security Audit), `review_design` (Taste + Hallmark + Impeccable), `review_simplicity` (Karpathy + Ponytail), `workflow_run` (Superpowers), `build_pattern` (Build Your Own X knowledge), `browser_check` (Playwright bridge)
 
-```bash
-claude mcp add maestro -- bun /absolute/path/to/mcp-server/src/index.ts
-```
+Every capability execution returns a structured outcome (`ok`, `status`, `summary`, `findings[]`, `artifacts[]`, `durationMs`) and is recorded in the brain as a `capabilityRun` graph node with upstream provenance. Externals report `unavailable` with a diagnostic — never a fake success.
 
-### Claude Desktop
-
-Edit `claude_desktop_config.json` (Settings → Developer → Edit Config):
-
-```json
-{
-  "mcpServers": {
-    "maestro": {
-      "command": "bun",
-      "args": ["/absolute/path/to/mcp-server/src/index.ts"]
-    }
-  }
-}
-```
-
-With Node instead of Bun (uses the prebuilt bundle):
-
-```json
-{
-  "mcpServers": {
-    "maestro": {
-      "command": "node",
-      "args": ["/absolute/path/to/mcp-server/dist/index.js"]
-    }
-  }
-}
-```
-
-(Rebuild the bundle with `bun run build` after any change.)
-
-### Cursor
-
-`.cursor/mcp.json`:
-
-```json
-{
-  "mcpServers": {
-    "maestro": {
-      "command": "bun",
-      "args": ["/absolute/path/to/mcp-server/src/index.ts"]
-    }
-  }
-}
-```
-
-### Any MCP client (stdio)
-
-Run `bun src/index.ts` and connect over stdio. Optional HTTP mode:
+## Install (one server, one registration)
 
 ```bash
-bun src/index.ts --http            # 127.0.0.1:3100/mcp (stateless streamable HTTP)
-bun src/index.ts --http 0.0.0.0:3100
+cargo build --release        # → target/release/maestro-rs
 ```
 
-## Tools (12)
+Register in any MCP client (`.mcp.json`):
 
-| Tool | What it does |
+```json
+{ "mcpServers": { "maestro": {
+    "command": "/path/to/maestro-rs/target/release/maestro-rs",
+    "env": { "MAESTRO_HOME": "/path/to/.maestro" }
+} } }
+```
+
+Verify after install: `tools/list` → 39 tools; `capability_selfcheck` → 17/17 PASS (as recorded in this environment).
+
+No upstream MCP server, plugin or repository needs to be installed, cloned or running for the integrated capabilities.
+
+## Honest external requirements
+
+| Requirement | Used by | Behavior when missing |
+|---|---|---|
+| none | 13 of 16 capabilities (in-binary) | — |
+| network + system `curl` | `research_web`, `resolve_docs` | structured `unavailable` |
+| node runtime + `playwright` package + Chromium | `browser_check` | structured `unavailable` with diagnostic |
+
+Optional environment overrides: `MAESTRO_HOME`, `MAESTRO_NODE_BIN`, `MAESTRO_NODE_MODULES`, `MAESTRO_PLAYWRIGHT_BROWSERS`, `MAESTRO_CHROMIUM_PATH`.
+
+## Documentation
+
+| Doc | Contents |
 |---|---|
-| `orchestrate_task` | Full orchestration plan: intent, workflow, scored capabilities, skills, first actions, acceptance criteria, risks, open questions |
-| `get_next_action` | Adaptive «what happens next & why» given phase, findings, questions, blockers |
-| `select_capabilities` | Scored, explainable capability selection for a specific problem |
-| `query_capability` | Capability deep-dive: when, how, complements, guard rails |
-| `apply_superpowers_skill` | A skill's disciplined workflow + iron laws, adapted to the situation |
-| `craft_loop` | Run/advance the central Study → Build → Check → Refine loop |
-| `record_finding` | Persist findings/decisions/questions/blockers/risks; reports domain influence |
-| `issue_loop` | Issue → Investigate → Fix → Retest → Refine structure for any issue |
-| `run_quality_gate` | 9-category, 22-item evidence gate with closing actions |
-| `evidence_report` | The honest completion report: verified / not-verified / limitations |
-| `get_context` | Session context digest (re-orientation after compaction) |
-| `suggest_acceptance_criteria` | Full acceptance criteria checklist for a feature |
+| [docs/audit/current-state.md](docs/audit/current-state.md) | Verified baseline: what executes vs. what merely describes |
+| [docs/integration/upstream-inventory.md](docs/integration/upstream-inventory.md) | All 16 upstreams: pinned commits, licenses, what was taken |
+| [docs/integration/integration-decisions.md](docs/integration/integration-decisions.md) | Per-project decision (port / adapt / native / methodology) + acceptance criteria |
+| [docs/architecture/unified-capability-architecture.md](docs/architecture/unified-capability-architecture.md) | Registry → executor contract, composition model |
+| [docs/architecture/shared-context-and-persistence.md](docs/architecture/shared-context-and-persistence.md) | Brain layout, persistence model, provenance discipline |
+| [docs/installation-and-runtime.md](docs/installation-and-runtime.md) | Runtime requirements, env overrides, upgrade path |
+| [docs/testing/integration-matrix.md](docs/testing/integration-matrix.md) | Capability-level + cross-capability verification matrix |
 
-## Resources (5) & Prompts (3)
-
-Resources: `maestro://capabilities`, `maestro://methodology`, `maestro://superpowers`, `maestro://phases`, `maestro://quality-gate`.
-
-Prompts: `maestro:kickoff` (task kickoff), `maestro:debug` (disciplined debugging), `maestro:completion-review` (honest completion review).
-
-## Example session
-
-```
-User:     Fix the checkout crash on mobile Safari when applying a discount code
-
-→ orchestrate_task
-  Intent: bugfix (94%) · workflow: understand → build → test → refine → complete
-  Capabilities: Understand Anything 92, Superpowers 88, Playwright 74 …
-  Skills: systematic-debugging, test-driven-development, verification-before-completion
-  First action: "Map the codebase before touching it" …
-
-→ (agent investigates, then) record_finding  kind=finding
-  "Discount code path calls applyPromo() before the keyboard dismiss event
-   finishes on iOS; state read is stale. Source: understand-anything trace."
-
-→ get_next_action
-  "Implement with TDD — first a failing test that reproduces the race …"
-
-→ run_quality_gate
-  ✅ 16 pass · ❓ 6 unknown (no security audit evidence, no a11y check …)
-  Missing actions listed per item …
-
-→ evidence_report
-  Implemented … Verified … Not verified: security audit …
-```
-
-## Architecture
-
-```
-mcp-server/
-├── src/
-│   ├── engine/        ← shared orchestration engine (pure TS, zero deps)
-│   │   ├── capabilities.ts   16-capability registry (signals, affinities, complements)
-│   │   ├── superpowers.ts    11 discipline skills (workflows, iron laws)
-│   │   ├── phases.ts         11-phase network + intent workflows
-│   │   ├── decision.ts       intent classification + explainable scoring + next actions
-│   │   ├── quality-gate.ts   9-category evidence gate
-│   │   ├── craft-loop.ts     Study → Build → Check → Refine
-│   │   ├── issue-loop.ts     Issue → Investigate → Fix → Retest
-│   │   ├── context.ts        shared session context
-│   │   ├── methodology.ts    decision priorities, complementarity, final questions
-│   │   └── manifest.ts       tool/resource/prompt metadata
-│   ├── tools.ts        12 MCP tools
-│   ├── resources.ts    5 MCP resources
-│   ├── prompts.ts      3 MCP prompts
-│   ├── server.ts       server factory
-│   ├── http.ts         optional stateless streamable HTTP transport
-│   └── index.ts        entry (stdio default, --http optional)
-└── smoke.sh            stdio wire-protocol smoke test
-```
-
-The **same engine** powers the Mission Control dashboard (the Next.js app in the parent repository) — the dashboard's API routes import `mcp-server/src/engine` directly, so what you see in the browser is exactly what MCP clients get.
-
-## Verify it works
+## Verification (evidence, not claims)
 
 ```bash
-cd mcp-server
-./smoke.sh        # stdio wire-protocol test: handshake, tools/list, real tool calls
-bun run typecheck
+cargo build --release
+python3 tests/test_maestro_rs.py        # phase-2 parity battery (85 checks vs. the original)
+python3 tests/test_maestro_rs_phase2.py
+python3 tests/test_maestro_rs_phase3.py
+bash drive/drive.sh                    # b01–b11 batch drivers over a fresh brain
 ```
+
+Latest recorded runs: 85/85 parity checks passed; `capability_selfcheck` 17/17 PASS; browser verification exercised live against a running local site. Evidence ledgers are written to `.maestro/evidence/selfcheck-<ts>.jsonl`.
+
+## How the 16 upstreams were integrated (summary)
+
+- **Ported**: Graphify (graph brain), gstack (crew), Craft Anything (craft loop), REA (repository analysis), Cloudflare Security Audit (checklist semantics → native scanner).
+- **Adapted behind our interface**: Scrapling (reliable-fetch mission via allowlisted `curl`), Context7 (client of the public REST API), Playwright MCP (native bridge driving the local Playwright runtime — their TypeScript server is deliberately not vendored).
+- **Methodology integration**: Superpowers (skills as executable workflow state machines), Taste Skill, Hallmark, Impeccable, Ponytail.
+- **Native, zero content copied**: Build Your Own X and Karpathy Skills (both upstream repos carry no license — only independently authored knowledge).
+
+Full decisions and acceptance criteria: [docs/integration/integration-decisions.md](docs/integration/integration-decisions.md) and [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 
 ## Design principles (from the Master Instructions)
 
 1. Not a pipeline — a network. Tools enter and re-enter whenever their capabilities are useful.
 2. Evidence over assumptions. «Unknown» is never «pass».
-3. Context flows between tools. Findings influence subsequent recommendations.
-4. Discipline where it counts — skills applied exactly when their triggers fire, iron laws intact.
-5. Minimum unnecessary complexity, not minimum code.
+3. Context flows between tools; findings influence subsequent recommendations.
+4. One product, one MCP server — capabilities execute inside; no upstream MCP to install.
+5. Honest status: externals report `unavailable` with diagnostics; nothing fakes success.
 
 ## License
 
-MIT
+MIT. See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for per-upstream attribution and license terms.

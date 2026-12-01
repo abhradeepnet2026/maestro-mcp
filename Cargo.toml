@@ -1,0 +1,17 @@
+[package]
+name = "maestro-rs"
+version = "1.0.0"
+edition = "2021"
+description = "Maestro reborn in Rust: one MCP server where a graph-brain coordinates worker subagents. Deconstruction of the 16-capability Master Instructions into a single fast, low-storage orchestration engine."
+license = "MIT"
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1
+strip = true
+panic = "abort"

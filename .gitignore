@@ -1,2 +1,13 @@
-node_modules/
-dist/
+# Rust build artifacts
+/target
+/bin
+
+# Brain home (runtime state, evidence, artifacts)
+/.maestro
+
+# Python test drivers
+__pycache__/
+*.pyc
+
+# OS
+.DS_Store
